@@ -1,0 +1,18 @@
+# Nix/direnv local state
+.direnv/
+
+# Research clones and reference material (not part of the plugin source)
+research/
+
+# Gradle/IntelliJ Platform build output and IDE state
+.gradle/
+.kotlin/
+build/
+out/
+.intellijPlatform/
+.idea/
+*.iml
+
+# Local test/run artifacts
+*.log
+*.hprof
