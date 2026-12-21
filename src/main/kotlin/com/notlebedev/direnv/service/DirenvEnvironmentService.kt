@@ -3,10 +3,14 @@ package com.notlebedev.direnv.service
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.ThrowableComputable
+import com.intellij.execution.ExecutionManager
 import com.notlebedev.direnv.core.CommandRunner
 import com.notlebedev.direnv.core.DirenvCommandRunner
 import com.notlebedev.direnv.core.DirenvLoadStatus
@@ -23,6 +27,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @Service(Service.Level.PROJECT)
 class DirenvEnvironmentService(private val project: Project) : Disposable {
+    init {
+        project.messageBus.connect(this).subscribe(ExecutionManager.EXECUTION_TOPIC, DirenvRunListener(project))
+    }
+
     private val lock = Any()
     private var generation = 0L
     private var activeCancel: AtomicBoolean? = null
@@ -254,6 +262,28 @@ class DirenvEnvironmentService(private val project: Project) : Disposable {
     private fun publishStateChanged() {
         if (project.isDisposed) return
         project.messageBus.syncPublisher(DIRENV_ENVIRONMENT_TOPIC).stateChanged()
+    }
+
+    /**
+     * Refreshes the environment before a Run/Debug configuration starts.
+     * On the EDT this shows a modal, cancellable progress dialog; cancellation
+     * or failure keeps the previous snapshot (or no snapshot if none exists).
+     */
+    fun reloadBeforeRun(): LoadOutcome {
+        if (selectedEnvrcDir() == null) return reloadBlocking()
+        val application = ApplicationManager.getApplication()
+        if (!application.isUnitTestMode && application.isDispatchThread) {
+            return ProgressManager.getInstance().runProcessWithProgressSynchronously(
+                ThrowableComputable<LoadOutcome, RuntimeException> {
+                    val indicator = ProgressManager.getInstance().progressIndicator
+                    reloadBlocking(cancellation = { indicator?.isCanceled == true })
+                },
+                "Reloading Direnv Environment",
+                true,
+                project,
+            ) ?: LoadOutcome.Cancelled
+        }
+        return reloadBlocking()
     }
 
     fun refreshAsync() {
