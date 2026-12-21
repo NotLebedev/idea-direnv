@@ -5,6 +5,7 @@ import java.nio.file.Path
 sealed interface LoadOutcome {
     data class Success(val snapshot: DirenvSnapshot, val report: LoadReport) : LoadOutcome
     data class Failure(val status: DirenvLoadStatus, val message: String) : LoadOutcome
+    data object Cancelled : LoadOutcome
     data object Disabled : LoadOutcome
 }
 
@@ -24,7 +25,7 @@ object DirenvLoader {
         val result = runner.run(envrcDir, env, timeoutMs, cancellation)
 
         if (result.notFound) return LoadOutcome.Failure(DirenvLoadStatus.ERROR, "direnv not found in PATH")
-        if (result.aborted) return LoadOutcome.Failure(DirenvLoadStatus.ERROR, "direnv export was cancelled")
+        if (result.aborted) return LoadOutcome.Cancelled
         if (result.timedOut) {
             return LoadOutcome.Failure(
                 DirenvLoadStatus.ERROR,

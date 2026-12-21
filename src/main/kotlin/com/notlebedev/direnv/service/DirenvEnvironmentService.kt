@@ -1,9 +1,12 @@
 package com.notlebedev.direnv.service
 
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
+import com.intellij.openapi.project.Project
 import com.notlebedev.direnv.core.CommandRunner
 import com.notlebedev.direnv.core.DirenvCommandRunner
 import com.notlebedev.direnv.core.DirenvLoadStatus
@@ -11,13 +14,19 @@ import com.notlebedev.direnv.core.DirenvLoader
 import com.notlebedev.direnv.core.DirenvSnapshot
 import com.notlebedev.direnv.core.Discovery
 import com.notlebedev.direnv.core.LoadOutcome
+import com.notlebedev.direnv.core.WatchChecker
 import com.notlebedev.direnv.settings.DirenvSettings
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Service(Service.Level.PROJECT)
-class DirenvEnvironmentService(private val project: Project) {
+class DirenvEnvironmentService(private val project: Project) : Disposable {
     private val lock = Any()
+    private var generation = 0L
+    private var activeCancel: AtomicBoolean? = null
+    private var lastNotifiedKey: String? = null
+    private var staleNotified = false
 
     @Volatile
     var snapshot: DirenvSnapshot? = null
@@ -74,45 +83,167 @@ class DirenvEnvironmentService(private val project: Project) {
 
     fun baseEnv(): Map<String, String> = baseEnvOverride ?: System.getenv().toMap()
 
+    fun cancelActiveReload() {
+        val cancel = synchronized(lock) { activeCancel }
+        cancel?.set(true)
+    }
+
+    fun checkStaleness() {
+        val currentSnapshot: DirenvSnapshot?
+        val currentStatus: DirenvLoadStatus
+        synchronized(lock) {
+            currentSnapshot = snapshot
+            currentStatus = status
+        }
+        if (currentSnapshot == null || (currentStatus != DirenvLoadStatus.LOADED && currentStatus != DirenvLoadStatus.STALE)) {
+            return
+        }
+        val isStale = WatchChecker.changedWatches(currentSnapshot).isNotEmpty()
+        var changed = false
+        var notifyStale = false
+        synchronized(lock) {
+            if (snapshot !== currentSnapshot) return
+            if (status != DirenvLoadStatus.LOADED && status != DirenvLoadStatus.STALE) return
+            val newStatus = if (isStale) DirenvLoadStatus.STALE else DirenvLoadStatus.LOADED
+            if (newStatus != status) {
+                status = newStatus
+                changed = true
+                if (newStatus == DirenvLoadStatus.STALE && !staleNotified) {
+                    staleNotified = true
+                    notifyStale = true
+                } else if (newStatus == DirenvLoadStatus.LOADED) {
+                    staleNotified = false
+                }
+            }
+        }
+        if (changed) publishStateChanged()
+        if (notifyStale) {
+            notifyOnce(
+                key = "STALE",
+                title = "Direnv",
+                message = "Watched files changed. Reload the Direnv environment to pick up updates.",
+                type = NotificationType.INFORMATION,
+            )
+        }
+    }
+
     fun reloadBlocking(
         runner: CommandRunner = DirenvCommandRunner,
         timeoutMs: Long = DirenvLoader.DEFAULT_TIMEOUT_MS,
         cancellation: () -> Boolean = { false },
-    ): LoadOutcome = synchronized(lock) {
-        val dir = selectedEnvrcDir()
-        if (dir == null) {
-            snapshot = null
-            status = DirenvLoadStatus.DISABLED
-            lastError = ""
-            return LoadOutcome.Disabled
-        }
-        val outcome = DirenvLoader.load(
-            envrcDir = dir,
-            baseEnv = baseEnv(),
-            previous = snapshot,
-            timeoutMs = timeoutMs,
-            cancellation = cancellation,
-            runner = runner,
-        )
-        when (outcome) {
-            is LoadOutcome.Success -> {
-                snapshot = outcome.snapshot
-                status = DirenvLoadStatus.LOADED
-                lastError = ""
-            }
+    ): LoadOutcome {
+        val requestCancel = AtomicBoolean(false)
+        var dir: Path? = null
+        var previousSnapshot: DirenvSnapshot? = null
+        var previousStatus = DirenvLoadStatus.DISABLED
+        var previousError = ""
+        val myGeneration: Long
 
-            is LoadOutcome.Failure -> {
-                status = outcome.status
-                lastError = outcome.message
-            }
-
-            LoadOutcome.Disabled -> {
+        synchronized(lock) {
+            activeCancel?.set(true)
+            activeCancel = requestCancel
+            myGeneration = ++generation
+            dir = selectedEnvrcDir()
+            if (dir == null) {
                 snapshot = null
                 status = DirenvLoadStatus.DISABLED
                 lastError = ""
+                lastNotifiedKey = null
+                staleNotified = false
+                activeCancel = null
+            } else {
+                previousSnapshot = snapshot
+                previousStatus = status
+                previousError = lastError
+                status = DirenvLoadStatus.LOADING
             }
         }
-        outcome
+
+        if (dir == null) {
+            publishStateChanged()
+            return LoadOutcome.Disabled
+        }
+        publishStateChanged()
+
+        val outcome = try {
+            DirenvLoader.load(
+                envrcDir = dir,
+                baseEnv = baseEnv(),
+                previous = previousSnapshot,
+                timeoutMs = timeoutMs,
+                cancellation = { requestCancel.get() || cancellation() },
+                runner = runner,
+            )
+        } catch (t: Throwable) {
+            LoadOutcome.Failure(DirenvLoadStatus.ERROR, t.message ?: "direnv export failed")
+        }
+
+        var failureToNotify: Pair<DirenvLoadStatus, String>? = null
+        synchronized(lock) {
+            if (myGeneration != generation) {
+                return LoadOutcome.Cancelled
+            }
+            if (activeCancel === requestCancel) activeCancel = null
+            when (outcome) {
+                is LoadOutcome.Success -> {
+                    snapshot = outcome.snapshot
+                    status = DirenvLoadStatus.LOADED
+                    lastError = ""
+                    lastNotifiedKey = null
+                    staleNotified = false
+                }
+
+                is LoadOutcome.Failure -> {
+                    status = outcome.status
+                    lastError = outcome.message
+                    failureToNotify = outcome.status to outcome.message
+                }
+
+                LoadOutcome.Cancelled -> {
+                    status = when {
+                        snapshot != null && previousStatus != DirenvLoadStatus.LOADING -> previousStatus
+                        snapshot != null -> DirenvLoadStatus.LOADED
+                        else -> DirenvLoadStatus.CANCELLED
+                    }
+                    lastError = if (snapshot != null) previousError else ""
+                }
+
+                LoadOutcome.Disabled -> {
+                    snapshot = null
+                    status = DirenvLoadStatus.DISABLED
+                    lastError = ""
+                    lastNotifiedKey = null
+                    staleNotified = false
+                }
+            }
+        }
+        publishStateChanged()
+        failureToNotify?.let { (failureStatus, message) ->
+            val type = if (failureStatus == DirenvLoadStatus.BLOCKED) {
+                NotificationType.WARNING
+            } else {
+                NotificationType.ERROR
+            }
+            notifyOnce("${failureStatus.name}:$message", "Direnv", message, type)
+        }
+        return outcome
+    }
+
+    private fun notifyOnce(key: String, title: String, message: String, type: NotificationType) {
+        synchronized(lock) {
+            if (lastNotifiedKey == key) return
+            lastNotifiedKey = key
+        }
+        if (project.isDisposed) return
+        NotificationGroupManager.getInstance()
+            .getNotificationGroup("Direnv")
+            .createNotification(title, message, type)
+            .notify(project)
+    }
+
+    private fun publishStateChanged() {
+        if (project.isDisposed) return
+        project.messageBus.syncPublisher(DIRENV_ENVIRONMENT_TOPIC).stateChanged()
     }
 
     fun refreshAsync() {
@@ -123,11 +254,26 @@ class DirenvEnvironmentService(private val project: Project) {
         }.queue()
     }
 
+    override fun dispose() {
+        cancelActiveReload()
+        synchronized(lock) {
+            generation++
+            activeCancel = null
+            snapshot = null
+            status = DirenvLoadStatus.DISABLED
+            lastError = ""
+            lastNotifiedKey = null
+            staleNotified = false
+        }
+    }
+
     fun setSnapshotForTest(newSnapshot: DirenvSnapshot?) {
         synchronized(lock) {
             snapshot = newSnapshot
             status = if (newSnapshot == null) DirenvLoadStatus.DISABLED else DirenvLoadStatus.LOADED
             lastError = ""
+            staleNotified = false
+            lastNotifiedKey = null
         }
     }
 }

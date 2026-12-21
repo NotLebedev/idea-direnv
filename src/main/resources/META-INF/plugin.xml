@@ -13,5 +13,22 @@
         <commandLineEnvCustomizer implementation="com.notlebedev.direnv.execution.DirenvEnvCustomizer"/>
         <notificationGroup id="Direnv" displayType="BALLOON"/>
         <postStartupActivity implementation="com.notlebedev.direnv.startup.DirenvProjectActivity"/>
+        <statusBarWidgetFactory implementation="com.notlebedev.direnv.ui.DirenvStatusBarWidgetFactory"/>
     </extensions>
+
+    <actions>
+        <action id="Direnv.Reload"
+                class="com.notlebedev.direnv.actions.DirenvReloadAction"
+                text="Reload Direnv Environment"
+                description="Reload the project environment from direnv">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="Direnv.ReloadFile"
+                class="com.notlebedev.direnv.actions.DirenvReloadFileAction"
+                text="Reload Direnv for this .envrc"
+                description="Load the selected .envrc file as the project Direnv environment">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>

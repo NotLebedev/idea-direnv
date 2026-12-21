@@ -19,8 +19,11 @@ data class LaunchDiff(
 
 enum class DirenvLoadStatus {
     LOADED,
+    LOADING,
+    STALE,
     BLOCKED,
     ERROR,
+    CANCELLED,
     DISABLED,
 }
 

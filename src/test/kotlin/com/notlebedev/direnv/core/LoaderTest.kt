@@ -71,14 +71,12 @@ class LoaderTest {
         )
         assertEquals("direnv export timed out after 500 milliseconds", timeout.message)
 
-        val aborted = assertIs<LoadOutcome.Failure>(
+        val aborted = assertIs<LoadOutcome.Cancelled>(
             DirenvLoader.load(
                 dir, emptyMap(), null,
                 runner = CommandRunner { _, _, _, _ -> ExportResult(aborted = true) },
             ),
         )
-        assertEquals("direnv export was cancelled", aborted.message)
-
         val notFound = assertIs<LoadOutcome.Failure>(
             DirenvLoader.load(
                 dir, emptyMap(), null,
