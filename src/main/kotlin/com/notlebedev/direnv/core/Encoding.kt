@@ -1,5 +1,6 @@
 package com.notlebedev.direnv.core
 
+import com.fasterxml.jackson.databind.JsonNode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -11,13 +12,11 @@ object DirenvEncoding {
     fun decodeLaunchDiff(raw: String?): LaunchDiff? {
         if (raw.isNullOrEmpty()) return null
         return try {
-            val parsed = Json.parse(inflate(raw)) as? Map<*, *> ?: return null
-            val pristine = parsed["p"] as? Map<*, *> ?: return null
-            val launch = parsed["n"] as? Map<*, *> ?: return null
-            LaunchDiff(
-                pristine = pristine.entries.associate { it.key.toString() to it.value },
-                launch = launch.entries.associate { it.key.toString() to it.value },
-            )
+            val root = Json.parse(inflate(raw))
+            if (!root.isObject) return null
+            val pristine = readLaunchMap(root.get("p")) ?: return null
+            val launch = readLaunchMap(root.get("n")) ?: return null
+            LaunchDiff(pristine = pristine, launch = launch)
         } catch (_: Exception) {
             null
         }
@@ -30,22 +29,46 @@ object DirenvEncoding {
     fun decodeWatches(raw: String?): List<WatchEntry>? {
         if (raw.isNullOrEmpty()) return null
         return try {
-            val parsed = Json.parse(inflate(raw)) as? List<*> ?: return null
-            val result = ArrayList<WatchEntry>(parsed.size)
-            for (item in parsed) {
-                val map = item as? Map<*, *> ?: return null
-                val path = map["path"] as? String
-                if (path.isNullOrEmpty()) return null
-                val modtime = map["modtime"] as? Number ?: return null
-                val modtimeNumber = modtime.toDouble()
-                if (!modtimeNumber.isFinite()) return null
-                val exists = map["exists"] as? Boolean ?: return null
-                result.add(WatchEntry(path, floor(modtimeNumber).toLong(), exists))
+            val root = Json.parse(inflate(raw))
+            if (!root.isArray) return null
+            val result = ArrayList<WatchEntry>(root.size())
+            for (item in root) {
+                if (!item.isObject) return null
+                val pathNode = item.get("path")
+                if (pathNode == null || !pathNode.isTextual) return null
+                val path = pathNode.textValue()
+                if (path.isEmpty()) return null
+
+                val modtimeNode = item.get("modtime")
+                if (modtimeNode == null || !modtimeNode.isNumber) return null
+                val modtime = modtimeNode.doubleValue()
+                if (!modtime.isFinite()) return null
+
+                val existsNode = item.get("exists")
+                if (existsNode == null || !existsNode.isBoolean) return null
+
+                result.add(WatchEntry(path, floor(modtime).toLong(), existsNode.booleanValue()))
             }
             result
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun readLaunchMap(node: JsonNode?): Map<String, Any?>? {
+        if (node == null || !node.isObject) return null
+        val result = LinkedHashMap<String, Any?>()
+        for ((key, value) in node.properties()) {
+            result[key] = when {
+                value.isNull -> null
+                value.isTextual -> value.textValue()
+                value.isBoolean -> value.booleanValue()
+                value.isIntegralNumber -> value.longValue()
+                value.isFloatingPointNumber -> value.doubleValue()
+                else -> null
+            }
+        }
+        return result
     }
 
     private fun inflate(raw: String): String {

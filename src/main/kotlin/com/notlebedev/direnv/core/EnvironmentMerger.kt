@@ -93,21 +93,21 @@ object EnvironmentMerger {
         stderrTail: String = "",
     ): SnapshotBuildResult {
         val trimmed = exportJson.trim()
-        val parsed: Any? = try {
-            if (trimmed.isEmpty()) emptyMap<String, Any?>() else Json.parse(trimmed)
-        } catch (_: Exception) {
-            return SnapshotBuildResult.Failure("could not parse `direnv export json` output")
+        val root = if (trimmed.isEmpty()) {
+            null
+        } else {
+            try {
+                Json.parse(trimmed)
+            } catch (_: Exception) {
+                return SnapshotBuildResult.Failure("could not parse `direnv export json` output")
+            }
         }
-        val rawMap = parsed as? Map<*, *>
-            ?: return SnapshotBuildResult.Failure("`direnv export json` returned a non-object")
-
-        val map = LinkedHashMap<String, Any?>()
-        for ((rawKey, value) in rawMap) {
-            val key = rawKey as? String ?: continue
-            map[key] = value
+        if (root != null && !root.isObject) {
+            return SnapshotBuildResult.Failure("`direnv export json` returned a non-object")
         }
 
-        if (map[NIX_FALLBACK_MARKER] == "1") {
+        val fallback = root?.get(NIX_FALLBACK_MARKER)
+        if (fallback?.isTextual == true && fallback.textValue() == "1") {
             val detail = stderrDetail(stderrTail)
             return SnapshotBuildResult.Failure(
                 if (detail.isNotEmpty()) {
@@ -118,17 +118,18 @@ object EnvironmentMerger {
             )
         }
 
-        val watchesRaw = map["DIRENV_WATCHES"] as? String
+        val watchesRaw = root?.get("DIRENV_WATCHES")?.takeIf { it.isTextual }?.textValue()
         val watches = DirenvEncoding.decodeWatches(watchesRaw)
 
         val newOverlay = LinkedHashMap<String, String>()
         val unset = LinkedHashSet<String>()
-        for ((key, value) in map) {
-            if (key.startsWith("DIRENV_") || key == NIX_FALLBACK_MARKER) continue
-            when (value) {
-                null -> unset.add(key)
-                is String -> newOverlay[key] = value
-                else -> Unit
+        if (root != null) {
+            for ((key, value) in root.properties()) {
+                if (key.startsWith("DIRENV_") || key == NIX_FALLBACK_MARKER) continue
+                when {
+                    value.isNull -> unset.add(key)
+                    value.isTextual -> newOverlay[key] = value.textValue()
+                }
             }
         }
 

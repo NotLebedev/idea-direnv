@@ -1,5 +1,5 @@
 [versions]
-jacksonCore = "2.22.1"
+jackson = "2.22.1"
 
 [libraries]
-jacksonCore = { group = "com.fasterxml.jackson.core", name = "jackson-core", version.ref = "jacksonCore" }
+jacksonDatabind = { group = "com.fasterxml.jackson.core", name = "jackson-databind", version.ref = "jackson" }

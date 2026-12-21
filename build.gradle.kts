@@ -20,7 +20,7 @@ val localIdePath: String? =
         ?: providers.environmentVariable("INTELLIJ_IDE_PATH").orNull
 
 dependencies {
-    implementation(libs.jacksonCore)
+    implementation(libs.jacksonDatabind)
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 
