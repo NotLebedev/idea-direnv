@@ -16,7 +16,7 @@ internal object MavenToolSync {
     fun syncHome(project: Project, home: Path) {
         val manager = MavenProjectsManager.getInstanceIfCreated(project) ?: return
         val generalSettings = manager.generalSettings
-        val next = org.jetbrains.idea.maven.project.resolveMavenHomeType(home.toString())
+        val next = org.jetbrains.idea.maven.project.MavenInSpecificPath(home)
         if (generalSettings.mavenHomeType != next) {
             generalSettings.setMavenHomeType(next)
         }

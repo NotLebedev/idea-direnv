@@ -28,7 +28,7 @@ dependencies {
         if (localIdePath != null) {
             local(localIdePath)
         } else {
-            create("IC", "2025.3")
+            intellijIdea("2025.3")
         }
         testFramework(TestFrameworkType.Platform)
         bundledPlugin("com.intellij.java")
@@ -50,7 +50,11 @@ intellijPlatform {
         version = project.version.toString()
         ideaVersion {
             sinceBuild = "253"
-            untilBuild = "263.*"
+        }
+    }
+    pluginVerification {
+        ides {
+            current()
         }
     }
 }

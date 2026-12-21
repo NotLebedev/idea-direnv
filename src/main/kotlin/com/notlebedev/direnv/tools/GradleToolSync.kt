@@ -22,23 +22,23 @@ internal object GradleToolSync {
         val linked = settings.linkedProjectsSettings
         if (linked.isEmpty()) return
         val needsUpdate = linked.any {
-            it.distributionType != DistributionType.LOCAL || !samePath(it.gradleHomePath, home)
+            it.distributionType != DistributionType.LOCAL || !samePath(it.gradleHome, home)
         }
         if (!needsUpdate) return
         settings.setLinkedProjectsSettings(
             linked.map { original ->
-                if (original.distributionType == DistributionType.LOCAL && samePath(original.gradleHomePath, home)) {
+                if (original.distributionType == DistributionType.LOCAL && samePath(original.gradleHome, home)) {
                     original
                 } else {
                     original.clone().also {
                         it.distributionType = DistributionType.LOCAL
-                        it.gradleHomePath = home
+                        it.gradleHome = home.toString()
                     }
                 }
             },
         )
     }
 
-    private fun samePath(candidate: Path?, home: Path): Boolean =
-        candidate != null && candidate.toAbsolutePath().normalize() == home
+    private fun samePath(candidate: String?, home: Path): Boolean =
+        candidate != null && Path.of(candidate).toAbsolutePath().normalize() == home
 }
