@@ -1,2 +1,5 @@
 <idea-plugin>
+    <extensions defaultExtensionNs="org.jetbrains.plugins.gradle">
+        <executionHelperExtension implementation="com.notlebedev.direnv.execution.GradleEnvironmentExtension"/>
+    </extensions>
 </idea-plugin>
