@@ -8,9 +8,9 @@
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
-    <depends optional="true">com.intellij.java</depends>
-    <depends optional="true">com.intellij.gradle</depends>
-    <depends optional="true">org.jetbrains.idea.maven</depends>
+    <depends optional="true" config-file="direnv-java.xml">com.intellij.java</depends>
+    <depends optional="true" config-file="direnv-gradle.xml">com.intellij.gradle</depends>
+    <depends optional="true" config-file="direnv-maven.xml">org.jetbrains.idea.maven</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <applicationConfigurable id="com.notlebedev.direnv.settings"
@@ -20,7 +20,7 @@
         <commandLineEnvCustomizer implementation="com.notlebedev.direnv.execution.DirenvEnvCustomizer"/>
         <notificationGroup id="Direnv" displayType="BALLOON"/>
         <postStartupActivity implementation="com.notlebedev.direnv.startup.DirenvProjectActivity"/>
-        <statusBarWidgetFactory implementation="com.notlebedev.direnv.ui.DirenvStatusBarWidgetFactory"/>
+        <statusBarWidgetFactory id="DirenvStatus" implementation="com.notlebedev.direnv.ui.DirenvStatusBarWidgetFactory"/>
     </extensions>
 
     <actions>
