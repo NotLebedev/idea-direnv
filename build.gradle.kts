@@ -1,0 +1,54 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+
+plugins {
+    kotlin("jvm") version "2.3.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
+}
+
+group = "com.notlebedev.direnv"
+version = "0.1.0"
+
+repositories {
+    mavenCentral()
+    intellijPlatform {
+        defaultRepositories()
+    }
+}
+
+val localIdePath: String? =
+    providers.gradleProperty("localIdePath").orNull
+        ?: providers.environmentVariable("INTELLIJ_IDE_PATH").orNull
+
+dependencies {
+    implementation(libs.jacksonCore)
+    testImplementation(kotlin("test"))
+    testImplementation("junit:junit:4.13.2")
+
+    intellijPlatform {
+        if (localIdePath != null) {
+            local(localIdePath)
+        } else {
+            create("IC", "2025.3")
+        }
+        testFramework(TestFrameworkType.Platform)
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+intellijPlatform {
+    pluginConfiguration {
+        name = "Direnv"
+        version = project.version.toString()
+        ideaVersion {
+            sinceBuild = "253"
+            untilBuild = "263.*"
+        }
+    }
+}
+
+tasks.test {
+    maxHeapSize = "2g"
+}

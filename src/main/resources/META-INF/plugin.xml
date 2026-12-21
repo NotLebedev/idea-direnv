@@ -1,0 +1,17 @@
+<idea-plugin>
+    <id>com.notlebedev.direnv</id>
+    <name>Direnv</name>
+    <vendor>NotLebedev</vendor>
+
+    <description><![CDATA[
+        Uses the environment prepared by direnv for IntelliJ IDEA projects, without editing Run Configurations.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <commandLineEnvCustomizer implementation="com.notlebedev.direnv.execution.DirenvEnvCustomizer"/>
+        <notificationGroup id="Direnv" displayType="BALLOON"/>
+        <postStartupActivity implementation="com.notlebedev.direnv.startup.DirenvProjectActivity"/>
+    </extensions>
+</idea-plugin>
