@@ -11,6 +11,8 @@ import com.intellij.openapi.components.Storage
 class DirenvSettings : PersistentStateComponent<DirenvSettings.State> {
     data class State(
         var searchParents: Boolean = false,
+        var syncToolSettings: Boolean = true,
+        var direnvExecutable: String = "",
     )
 
     private var current = State()
@@ -25,6 +27,18 @@ class DirenvSettings : PersistentStateComponent<DirenvSettings.State> {
         get() = current.searchParents
         set(value) {
             current.searchParents = value
+        }
+
+    var syncToolSettings: Boolean
+        get() = current.syncToolSettings
+        set(value) {
+            current.syncToolSettings = value
+        }
+
+    var direnvExecutable: String
+        get() = current.direnvExecutable
+        set(value) {
+            current.direnvExecutable = value
         }
 
     companion object {

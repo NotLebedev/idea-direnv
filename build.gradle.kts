@@ -31,11 +31,17 @@ dependencies {
             create("IC", "2025.3")
         }
         testFramework(TestFrameworkType.Platform)
+        bundledPlugin("com.intellij.java")
+        bundledPlugin("com.intellij.gradle")
+        bundledPlugin("org.jetbrains.idea.maven")
     }
 }
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions {
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
 }
 
 intellijPlatform {

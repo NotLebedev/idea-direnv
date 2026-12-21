@@ -16,6 +16,7 @@ import com.notlebedev.direnv.core.Discovery
 import com.notlebedev.direnv.core.LoadOutcome
 import com.notlebedev.direnv.core.WatchChecker
 import com.notlebedev.direnv.settings.DirenvSettings
+import com.notlebedev.direnv.tools.ToolSettingsSync
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.concurrent.atomic.AtomicBoolean
@@ -165,6 +166,12 @@ class DirenvEnvironmentService(private val project: Project) : Disposable {
         }
         publishStateChanged()
 
+        val settings = DirenvSettings.getInstance()
+        val effectiveRunner = if (runner === DirenvCommandRunner) {
+            DirenvCommandRunner.forExecutable(settings.direnvExecutable)
+        } else {
+            runner
+        }
         val outcome = try {
             DirenvLoader.load(
                 envrcDir = dir,
@@ -172,7 +179,7 @@ class DirenvEnvironmentService(private val project: Project) : Disposable {
                 previous = previousSnapshot,
                 timeoutMs = timeoutMs,
                 cancellation = { requestCancel.get() || cancellation() },
-                runner = runner,
+                runner = effectiveRunner,
             )
         } catch (t: Throwable) {
             LoadOutcome.Failure(DirenvLoadStatus.ERROR, t.message ?: "direnv export failed")
@@ -218,6 +225,9 @@ class DirenvEnvironmentService(private val project: Project) : Disposable {
             }
         }
         publishStateChanged()
+        if (outcome is LoadOutcome.Success) {
+            ToolSettingsSync.schedule(project, outcome.snapshot)
+        }
         failureToNotify?.let { (failureStatus, message) ->
             val type = if (failureStatus == DirenvLoadStatus.BLOCKED) {
                 NotificationType.WARNING

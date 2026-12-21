@@ -30,7 +30,19 @@ object DirenvCommandRunner : CommandRunner {
     private const val STDERR_TAIL_CHARS = 64 * 1024
     private const val POLL_MS = 50L
 
+    fun forExecutable(executable: String): CommandRunner = CommandRunner { envrcDir, env, timeoutMs, cancellation ->
+        runWithExecutable(executable, envrcDir, env, timeoutMs, cancellation)
+    }
+
     override fun run(
+        envrcDir: Path,
+        env: Map<String, String>,
+        timeoutMs: Long,
+        cancellation: () -> Boolean,
+    ): ExportResult = runWithExecutable("direnv", envrcDir, env, timeoutMs, cancellation)
+
+    private fun runWithExecutable(
+        executableName: String,
         envrcDir: Path,
         env: Map<String, String>,
         timeoutMs: Long,
@@ -38,7 +50,8 @@ object DirenvCommandRunner : CommandRunner {
     ): ExportResult {
         if (cancellation()) return ExportResult(aborted = true)
 
-        val executable = resolveExecutable("direnv", env["PATH"], envrcDir)
+        val requested = executableName.trim().ifEmpty { "direnv" }
+        val executable = resolveExecutable(requested, env["PATH"], envrcDir)
             ?: return ExportResult(notFound = true)
         val process = try {
             ProcessBuilder(executable, "export", "json")
@@ -184,12 +197,22 @@ object DirenvCommandRunner : CommandRunner {
         }
     }
     private fun resolveExecutable(name: String, path: String?, workDir: Path): String? {
-        val dirs = (path ?: return null).split(java.io.File.pathSeparatorChar).filter { it.isNotEmpty() }
         val suffixes = if (System.getProperty("os.name").lowercase().contains("win")) {
             listOf("", ".exe", ".bat", ".cmd")
         } else {
             listOf("")
         }
+        if (name.contains('/') || name.contains('\\') || java.io.File(name).isAbsolute) {
+            val direct = java.io.File(name).let {
+                if (it.isAbsolute) it else java.io.File(workDir.toFile(), name)
+            }
+            for (suffix in suffixes) {
+                val candidate = if (suffix.isEmpty()) direct else java.io.File(direct.parentFile, direct.name + suffix)
+                if (candidate.isFile && candidate.canExecute()) return candidate.absolutePath
+            }
+            return null
+        }
+        val dirs = (path ?: return null).split(java.io.File.pathSeparatorChar).filter { it.isNotEmpty() }
         for (rawDir in dirs) {
             val dirFile = java.io.File(rawDir).let { if (it.isAbsolute) it else java.io.File(workDir.toFile(), rawDir) }
             for (suffix in suffixes) {
