@@ -27,13 +27,15 @@
         <action id="Direnv.Reload"
                 class="com.notlebedev.direnv.actions.DirenvReloadAction"
                 text="Reload Direnv Environment"
-                description="Reload the project environment from direnv">
+                description="Reload the project environment from direnv"
+                icon="/icons/direnv.svg">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
         <action id="Direnv.ReloadFile"
                 class="com.notlebedev.direnv.actions.DirenvReloadFileAction"
                 text="Reload Direnv for this .envrc"
-                description="Load the selected .envrc file as the project Direnv environment">
+                description="Load the selected .envrc file as the project Direnv environment"
+                icon="/icons/direnv.svg">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
