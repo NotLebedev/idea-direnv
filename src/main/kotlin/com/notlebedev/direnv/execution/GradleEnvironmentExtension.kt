@@ -17,7 +17,7 @@ import java.nio.file.Paths
  */
 class GradleEnvironmentExtension : GradleExecutionHelperExtension {
     override fun configureSettings(settings: GradleExecutionSettings, context: GradleExecutionContext) {
-        val project = context.project ?: return
+        val project = context.project
         if (project.isDisposed) return
         val service = project.service<DirenvEnvironmentService>()
         val snapshot = service.snapshot ?: return
